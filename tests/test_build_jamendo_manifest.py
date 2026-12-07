@@ -47,3 +47,21 @@ def test_build_keeps_ccby_and_maps_labels(tmp_path):
     df = pd.read_csv(out)
     assert df.iloc[0]["root_labels"] == "electronic|electronic:techno"
     assert df.iloc[0]["filepath"].endswith("10/100.low.mp3")
+
+
+def test_parse_attributions_reads_title_artist_and_licence_url(tmp_path):
+    from scripts.build_jamendo_manifest import parse_attributions, parse_licenses
+    f = tmp_path / "audio_licenses.txt"
+    f.write_text(textwrap.dedent("""\
+        10/100.mp3
+        Song by Me by The Band from Jamendo: http://www.jamendo.com/track/100
+        Available under a Creative Commons Attribution license: http://creativecommons.org/licenses/by/3.0/
+
+        20/200.mp3
+        Available under: http://creativecommons.org/publicdomain/zero/1.0/
+    """))
+    a = parse_attributions(f)
+    assert a["10/100.mp3"] == {"license": "by", "title": "Song by Me", "artist": "The Band",
+                               "license_url": "http://creativecommons.org/licenses/by/3.0/"}
+    assert a["20/200.mp3"]["license"] == "zero" and a["20/200.mp3"]["artist"] == ""
+    assert parse_licenses(f) == {"10/100.mp3": "by", "20/200.mp3": "zero"}

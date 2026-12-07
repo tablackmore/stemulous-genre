@@ -24,20 +24,37 @@ _DEFAULT_MAP = _REPO_ROOT / "scripts" / "jamendo_genre_map.json"
 _PERMISSIVE = {"by", "zero", "mark", "publicdomain"}
 
 
-def parse_licenses(audio_licenses_txt: str | Path) -> dict[str, str]:
-    """path (e.g. '14/214.mp3') -> CC license segment (e.g. 'by', 'by-nc-sa')."""
-    lic: dict[str, str] = {}
-    cur = None
+def parse_attributions(audio_licenses_txt: str | Path) -> dict[str, dict[str, str]]:
+    """path -> {license, license_url, title, artist} from audio_licenses.txt.
+
+    `license` is the CC segment (e.g. 'by', 'by-nc-sa'); title/artist come from
+    the "<title> by <artist> from Jamendo: <url>" line ('' if absent).
+    """
+    out: dict[str, dict[str, str]] = {}
+    cur, who = None, ("", "")
     for ln in Path(audio_licenses_txt).read_text(errors="ignore").splitlines():
         ln = ln.strip()
         if re.match(r"^\d+/\d+\.mp3$", ln):
-            cur = ln
+            cur, who = ln, ("", "")
         elif cur and "creativecommons.org" in ln:
-            m = re.search(r"creativecommons\.org/(?:licenses|publicdomain)/([a-z0-9-]+)", ln)
+            m = re.search(r"(https?://)?creativecommons\.org/(?:licenses|publicdomain)/([a-z0-9-]+)\S*", ln)
             if m:
-                lic[cur] = m.group(1)
+                url = m.group(0)
+                if not m.group(1):
+                    url = "https://" + url
+                out[cur] = {"license": m.group(2), "license_url": url,
+                            "title": who[0], "artist": who[1]}
             cur = None
-    return lic
+        elif cur and " from Jamendo" in ln:
+            head = ln.split(" from Jamendo", 1)[0]
+            title, _, artist = head.rpartition(" by ")
+            who = (title.strip(), artist.strip()) if title else (head.strip(), "")
+    return out
+
+
+def parse_licenses(audio_licenses_txt: str | Path) -> dict[str, str]:
+    """path (e.g. '14/214.mp3') -> CC license segment (e.g. 'by', 'by-nc-sa')."""
+    return {k: v["license"] for k, v in parse_attributions(audio_licenses_txt).items()}
 
 
 def parse_genres(autotagging_genre_tsv: str | Path) -> dict[str, list[str]]:
