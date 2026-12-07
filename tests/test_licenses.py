@@ -15,6 +15,17 @@ def test_permissive_classification():
     assert not is_permissive("Attribution-Share Alike 2.0 France")
     assert not is_permissive("Attribution-No Derivative Works 3.0 United States")
     assert not is_permissive("Attribution-No Derivative Works 2.5 Italy")
+    # Space/slash-separated short forms:
+    assert not is_permissive("CC BY NC 4.0")
+    assert not is_permissive("CC BY SA")
+    assert not is_permissive("CC BY ND 3.0")
+    assert not is_permissive("CC BY-NC")
+    assert not is_permissive("cc by/nc/sa 4.0")
+    assert not is_permissive("CC_BY_SA_4.0")
+    assert not is_permissive("Attribution (CC BY NC)")
+    # ...but words merely containing those letters stay permissive:
+    assert is_permissive("CC BY 4.0 (Sandbox Records)")
+    assert is_permissive("CC BY 3.0 Canada")
     assert not is_permissive("All rights reserved")
     assert not is_permissive("")
     assert not is_permissive("   ")
