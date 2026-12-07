@@ -56,11 +56,14 @@ def main() -> None:
 
     if a.train_csv and a.val_csv:
         # Pre-built manifests (e.g. combined FMA+Jamendo). NOTICE + license_manifest
-        # are expected to already be in release/ (written by the combined builder).
+        # MUST already be in release/ (written by the manifest builders): never
+        # fabricate a placeholder NOTICE that could hide a missing attribution list.
         train_csv, val_csv = Path(a.train_csv), Path(a.val_csv)
         print(f"[1/5] using pre-built manifests: {train_csv.name} / {val_csv.name}")
-        if not (rel / "NOTICE").exists():
-            (rel / "NOTICE").write_text("Attribution: see license_manifest.csv\n")
+        missing = package_release.missing_attribution(rel)
+        if missing:
+            raise SystemExit(f"pre-built manifests need training-data attribution in {rel}; "
+                             f"missing: {missing}")
     else:
         if not a.subset:
             raise SystemExit("provide either --subset or both --train-csv and --val-csv")

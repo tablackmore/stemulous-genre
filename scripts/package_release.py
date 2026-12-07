@@ -6,6 +6,13 @@ REQUIRED = ["genre.onnx", "taxonomy.json", "thresholds.json",
             "mel_recipe.txt", "mel_golden.npz", "NOTICE", "license_manifest.csv",
             "run_manifest.json"]
 
+ATTRIBUTION = ["NOTICE", "license_manifest.csv"]
+
+def missing_attribution(release_dir) -> list[str]:
+    """Training-data attribution files absent from release_dir (empty = OK)."""
+    d = Path(release_dir)
+    return [n for n in ATTRIBUTION if not (d / n).is_file()]
+
 def verify_release(release_dir) -> tuple[bool, list[str]]:
     d = Path(release_dir)
     missing = [n for n in REQUIRED if not (d / n).is_file()]
