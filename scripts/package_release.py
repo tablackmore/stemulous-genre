@@ -13,9 +13,15 @@ def missing_attribution(release_dir) -> list[str]:
     d = Path(release_dir)
     return [n for n in ATTRIBUTION if not (d / n).is_file()]
 
+# The mood model is optional, but if it ships its training-data attribution must too.
+MOOD_REQUIRED = ["mood_NOTICE", "mood_license_manifest.csv"]
+
 def verify_release(release_dir) -> tuple[bool, list[str]]:
     d = Path(release_dir)
-    missing = [n for n in REQUIRED if not (d / n).is_file()]
+    required = list(REQUIRED)
+    if (d / "mood.onnx").exists():
+        required += MOOD_REQUIRED
+    missing = [n for n in required if not (d / n).is_file()]
     return (len(missing) == 0, missing)
 
 def write_manifest(release_dir) -> None:
