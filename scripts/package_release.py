@@ -6,6 +6,13 @@ REQUIRED = ["genre.onnx", "taxonomy.json", "thresholds.json",
             "mel_recipe.txt", "mel_golden.npz", "NOTICE", "license_manifest.csv",
             "run_manifest.json"]
 
+ATTRIBUTION = ["NOTICE", "license_manifest.csv"]
+
+def missing_attribution(release_dir) -> list[str]:
+    """Training-data attribution files absent from release_dir (empty = OK)."""
+    d = Path(release_dir)
+    return [n for n in ATTRIBUTION if not (d / n).is_file()]
+
 # The mood model is optional, but if it ships its training-data attribution must too.
 MOOD_REQUIRED = ["mood_NOTICE", "mood_license_manifest.csv"]
 
