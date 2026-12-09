@@ -31,6 +31,11 @@ def calibrate_thresholds(y_true, y_score, roots) -> dict[str, float]:
         out[name] = best_t
     return out
 
+# Chunks per forward pass. Full-length Jamendo tracks have 100+ chunks; one
+# batch of them all needs GBs of activations (OOM, MPS first). Eval mode, so
+# batching doesn't change the scores.
+EVAL_BATCH = 16
+
 def track_scores(ckpt: str, manifest: str, device: str | None = None):
     """Chunk-averaged sigmoid scores per track, matching infer.py exactly:
     non-overlapping CHUNK_SAMPLES windows (tail dropped), mean over chunks.
@@ -62,8 +67,10 @@ def track_scores(ckpt: str, manifest: str, device: str | None = None):
             else:
                 chunks = [wav[:, s:s + CHUNK_SAMPLES]
                           for s in range(0, n - CHUNK_SAMPLES + 1, CHUNK_SAMPLES)]
-            mels = torch.stack([log_mel(c) for c in chunks]).to(dev)
-            probs = torch.sigmoid(model(mels)).mean(0).cpu().numpy()
+            probs = torch.cat([
+                torch.sigmoid(model(torch.stack(
+                    [log_mel(c) for c in chunks[b:b + EVAL_BATCH]]).to(dev))).cpu()
+                for b in range(0, len(chunks), EVAL_BATCH)]).mean(0).numpy()
             ss.append(probs)
             raw = row["root_labels"]
             labs = [] if pd.isna(raw) else str(raw).split("|")
