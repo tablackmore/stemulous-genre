@@ -71,7 +71,7 @@ def test_dataset_yields_mel_and_target(tmp_path):
     assert mel.shape[0] == 1 and mel.shape[1] == 128
     assert torch.equal(target, torch.tensor([1.0, 0.0, 1.0]))
 
-def test_cache_writes_once_and_reuses(tmp_path):
+def test_cache_writes_once_and_reuses(tmp_path, monkeypatch):
     import torchaudio
     import pandas as pd
     from stemulous_genre.dataset import _cache_path
@@ -90,10 +90,30 @@ def test_cache_writes_once_and_reuses(tmp_path):
     assert not cp.exists()
     mel1, _ = ds[0]                       # first access decodes + writes cache
     assert cp.exists()
-    # Corrupt the source; a second read must come from cache, proving reuse.
-    fp.unlink()
+    # A second read must come from cache, proving reuse: decoding now fails.
+    import stemulous_genre.dataset as gds
+    def _no_decode(path):
+        raise AssertionError("decoded again instead of using the cache")
+    monkeypatch.setattr(gds, "_decode_mono_16k", _no_decode)
     mel2, _ = ds[0]
-    assert mel2.shape == mel1.shape       # served from cache despite missing source
+    assert mel2.shape == mel1.shape       # served from cache (float16 copy)
+
+
+def test_cache_misses_when_source_file_is_replaced(tmp_path):
+    """Replacing a file at the same path must not serve the old cached audio."""
+    import os
+    import torchaudio
+    from pathlib import Path
+    from stemulous_genre.dataset import _load_mono_16k
+    sr = 16000
+    fp = tmp_path / "track.wav"
+    torchaudio.save(str(fp), torch.zeros(1, sr * 2), sr)
+    os.utime(fp, ns=(1_000_000_000, 1_000_000_000))
+    cache = Path(tmp_path / "cache"); cache.mkdir()
+    assert _load_mono_16k(str(fp), cache).shape[-1] == sr * 2
+    torchaudio.save(str(fp), torch.zeros(1, sr * 3), sr)
+    os.utime(fp, ns=(2_000_000_000, 2_000_000_000))  # distinct mtime, not clock-dependent
+    assert _load_mono_16k(str(fp), cache).shape[-1] == sr * 3
 
 
 def test_deterministic_dataset_returns_center_chunk_repeatably(tmp_path):
