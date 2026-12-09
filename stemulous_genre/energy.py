@@ -11,9 +11,13 @@ import numpy as np
 
 
 def energy(wav_16k_mono, sr: int = 16000) -> float:
+    """Raises ValueError on NaN/Inf samples (a bad decode): callers treat it as
+    a decode failure, not as a score. Ports must reject them too."""
     x = np.asarray(wav_16k_mono, dtype=np.float32).reshape(-1)
     if x.size == 0:
         return 0.0
+    if not np.isfinite(x).all():
+        raise ValueError("non-finite samples (NaN/Inf): bad decode")
     # loudness: RMS, mapped so ~0.3 RMS reads as full loudness
     rms = float(np.sqrt(np.mean(x ** 2)))
     loud = min(1.0, rms / 0.3)
