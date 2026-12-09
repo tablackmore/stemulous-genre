@@ -13,7 +13,7 @@ import argparse
 import ast
 from pathlib import Path
 import pandas as pd
-from stemulous_genre.licenses import filter_permissive, build_notice
+from stemulous_genre.licenses import filter_permissive, build_notice, write_attribution_sidecar
 from stemulous_genre.taxonomy import load_taxonomy, map_fma_root, map_fma_subgenres
 
 
@@ -97,12 +97,17 @@ def build(fma_meta: str | Path, fma_audio: str | Path,
     df[["filepath", "root_labels"]].to_csv(out, index=False)
     Path(notice).parent.mkdir(parents=True, exist_ok=True)
     Path(notice).write_text(build_notice(df))
+    write_attribution_sidecar(out, pd.DataFrame({
+        "filepath": df["filepath"], "source": "fma",
+        "artist": df["artist_name"].where(df["artist_name"].notna(), ""),
+        "title": df["track_title"].where(df["track_title"].notna(), ""),
+        "license": df["license"], "license_url": ""}))
     tag = f" [subset={subset or 'all'} split={split or 'all'}]"
     print(f"wrote {out} ({len(df)} tracks){tag} + {notice}")
 
     if license_manifest is not None:
         Path(license_manifest).parent.mkdir(parents=True, exist_ok=True)
-        df[["track_id", "artist_name", "track_title", "license", "root"]].to_csv(
+        df[["track_id", "artist_name", "track_title", "license", "root", "filepath"]].to_csv(
             license_manifest, index=False
         )
         print(f"wrote {license_manifest} ({len(df)} rows)")

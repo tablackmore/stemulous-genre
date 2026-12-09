@@ -13,6 +13,26 @@ def missing_attribution(release_dir) -> list[str]:
     d = Path(release_dir)
     return [n for n in ATTRIBUTION if not (d / n).is_file()]
 
+def attribution_gaps(release_dir, train_csv) -> list[str]:
+    """Why release_dir's attribution doesn't cover train_csv (empty = OK): the
+    files must exist and license_manifest.csv must list every training track."""
+    import csv
+    d = Path(release_dir)
+    missing = missing_attribution(d)
+    if missing:
+        return [f"missing {n}" for n in missing]
+    with open(d / "license_manifest.csv", newline="") as f:
+        reader = csv.DictReader(f)
+        if "filepath" not in (reader.fieldnames or []):
+            return ["license_manifest.csv has no filepath column (rebuild it)"]
+        credited = {r["filepath"] for r in reader}
+    with open(train_csv, newline="") as f:
+        uncredited = [r["filepath"] for r in csv.DictReader(f) if r["filepath"] not in credited]
+    if uncredited:
+        return [f"{len(uncredited)} training tracks not in license_manifest.csv, "
+                f"e.g. {uncredited[:3]}"]
+    return []
+
 # The mood model is optional, but if it ships its training-data attribution must too.
 MOOD_REQUIRED = ["mood_NOTICE", "mood_license_manifest.csv"]
 

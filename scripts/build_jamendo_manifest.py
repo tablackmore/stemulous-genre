@@ -16,9 +16,12 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import sys
 from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(_REPO_ROOT))  # script mode: import stemulous_genre
+from stemulous_genre.licenses import ATTRIBUTION_COLS, write_attribution_sidecar  # noqa: E402
 _DEFAULT_MAP = _REPO_ROOT / "scripts" / "jamendo_genre_map.json"
 
 _PERMISSIVE = {"by", "zero", "mark", "publicdomain"}
@@ -103,23 +106,28 @@ def build(mtg_meta: str | Path, audio_base: str | Path, out: str | Path,
           genre_map: str | Path | None = None, audio_ext: str = ".mp3") -> int:
     """Write the CC-BY Jamendo manifest; returns the number of tracks written."""
     gmap = json.loads(Path(genre_map or _DEFAULT_MAP).read_text())
-    lic = parse_licenses(_find(mtg_meta, "audio_licenses.txt"))
+    attrs = parse_attributions(_find(mtg_meta, "audio_licenses.txt"))
     genres = parse_genres(_find(mtg_meta, "autotagging_genre.tsv"))
-    rows = []
-    for path, seg in sorted(lic.items()):
-        if seg not in _PERMISSIVE:
+    rows, credits = [], []
+    for path, a in sorted(attrs.items()):
+        if a["license"] not in _PERMISSIVE:
             continue
         labels = labels_for_tags(genres.get(path, []), gmap)
         if not labels:
             continue
         fp = str(Path(audio_base) / path.replace(".mp3", audio_ext))
         rows.append((fp, "|".join(labels)))
+        credits.append({"filepath": fp, "source": "jamendo", "artist": a["artist"],
+                        "title": a["title"], "license": a["license"],
+                        "license_url": a["license_url"]})
     Path(out).parent.mkdir(parents=True, exist_ok=True)
     import csv
     with open(out, "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["filepath", "root_labels"])
         w.writerows(rows)
+    import pandas as pd
+    write_attribution_sidecar(out, pd.DataFrame(credits, columns=ATTRIBUTION_COLS))
     print(f"wrote {out} ({len(rows)} CC-BY Jamendo tracks)")
     return len(rows)
 

@@ -3,14 +3,24 @@
 The Jamendo manifest has no split, so we split it deterministically (seeded,
 per-track hash) and merge with the FMA train/val manifests. Output rows are
 (filepath, root_labels) — identical schema, ready for training.
+
+It also writes the genre model's NOTICE + license_manifest.csv for the combined
+TRAINING set (from the per-track attribution sidecars the FMA and Jamendo
+builders write next to their manifests), so Jamendo tracks are credited.
 """
 from __future__ import annotations
 import argparse
 import hashlib
 import random
+import sys
 from collections import defaultdict
 from pathlib import Path
 import pandas as pd
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))  # script mode: import stemulous_genre
+from stemulous_genre.licenses import (  # noqa: E402
+    read_attribution_sidecar, write_attribution_sidecar, write_training_attribution)
 
 
 def stratified_split(df: pd.DataFrame, seed: int = 1337,
@@ -73,9 +83,25 @@ def split_jamendo(jamendo: pd.DataFrame, seed: int, val_frac: float):
     return jamendo[~is_val].copy(), jamendo[is_val].copy()
 
 
+def _write_outputs(train, val, srcs, out_train, out_val, notice, license_manifest):
+    """Manifests, their attribution sidecars, and (if asked) the release NOTICE +
+    license_manifest.csv for the training set. Attribution is checked before
+    anything is written."""
+    attr = pd.concat([read_attribution_sidecar(s) for s in srcs], ignore_index=True)
+    attr = attr.drop_duplicates("filepath")
+    if notice is not None:
+        write_training_attribution(train, attr, notice, license_manifest)
+    Path(out_train).parent.mkdir(parents=True, exist_ok=True)
+    train.to_csv(out_train, index=False)
+    val.to_csv(out_val, index=False)
+    for out, df in ((out_train, train), (out_val, val)):
+        write_attribution_sidecar(out, attr[attr["filepath"].isin(df["filepath"])])
+
+
 def build_combined(fma_train_csv, fma_val_csv, jamendo_csv,
-                   out_train, out_val, seed: int = 1337, val_frac: float = 0.12):
-    """Write combined train/val manifests; returns (n_train, n_val)."""
+                   out_train, out_val, seed: int = 1337, val_frac: float = 0.12,
+                   notice=None, license_manifest=None):
+    """Write combined train/val manifests (+ attribution); returns (n_train, n_val)."""
     cols = ["filepath", "root_labels"]
     fma_tr = pd.read_csv(fma_train_csv)[cols]
     fma_va = pd.read_csv(fma_val_csv)[cols]
@@ -83,9 +109,8 @@ def build_combined(fma_train_csv, fma_val_csv, jamendo_csv,
     jam_tr, jam_va = split_jamendo(jam, seed, val_frac)
     train = pd.concat([fma_tr, jam_tr], ignore_index=True)
     val = pd.concat([fma_va, jam_va], ignore_index=True)
-    Path(out_train).parent.mkdir(parents=True, exist_ok=True)
-    train.to_csv(out_train, index=False)
-    val.to_csv(out_val, index=False)
+    _write_outputs(train, val, (fma_train_csv, fma_val_csv, jamendo_csv),
+                   out_train, out_val, notice, license_manifest)
     print(f"wrote {out_train} ({len(train)} = {len(fma_tr)} FMA + {len(jam_tr)} Jamendo)")
     print(f"wrote {out_val} ({len(val)} = {len(fma_va)} FMA + {len(jam_va)} Jamendo)")
     return len(train), len(val)
@@ -93,16 +118,16 @@ def build_combined(fma_train_csv, fma_val_csv, jamendo_csv,
 
 def build_combined_stratified(fma_train_csv, fma_val_csv, jamendo_csv,
                               out_train, out_val, seed: int = 1337,
-                              val_frac: float = 0.12, min_val: int = 4):
+                              val_frac: float = 0.12, min_val: int = 4,
+                              notice=None, license_manifest=None):
     """Pool FMA (train+val) + Jamendo and re-split with stratified_split so rare
     subgenres get validation examples. Returns (n_train, n_val)."""
     cols = ["filepath", "root_labels"]
     pool = pd.concat([pd.read_csv(fma_train_csv)[cols], pd.read_csv(fma_val_csv)[cols],
                       pd.read_csv(jamendo_csv)[cols]], ignore_index=True)
     train, val = stratified_split(pool, seed, val_frac, min_val)
-    Path(out_train).parent.mkdir(parents=True, exist_ok=True)
-    train.to_csv(out_train, index=False)
-    val.to_csv(out_val, index=False)
+    _write_outputs(train, val, (fma_train_csv, fma_val_csv, jamendo_csv),
+                   out_train, out_val, notice, license_manifest)
     print(f"wrote {out_train} ({len(train)}) + {out_val} ({len(val)}) [stratified, pool={len(pool)}]")
     return len(train), len(val)
 
@@ -118,13 +143,16 @@ def main() -> None:
     ap.add_argument("--val-frac", type=float, default=0.12)
     ap.add_argument("--stratified", action="store_true",
                     help="pool all data and split label-aware (rare subgenres get val examples)")
+    ap.add_argument("--notice", default=str(ROOT / "release" / "NOTICE"))
+    ap.add_argument("--license-manifest", default=str(ROOT / "release" / "license_manifest.csv"))
     a = ap.parse_args()
+    att = dict(notice=a.notice, license_manifest=a.license_manifest)
     if a.stratified:
         build_combined_stratified(a.fma_train, a.fma_val, a.jamendo,
-                                  a.out_train, a.out_val, a.seed, a.val_frac)
+                                  a.out_train, a.out_val, a.seed, a.val_frac, **att)
     else:
         build_combined(a.fma_train, a.fma_val, a.jamendo, a.out_train, a.out_val,
-                       a.seed, a.val_frac)
+                       a.seed, a.val_frac, **att)
 
 
 if __name__ == "__main__":

@@ -47,6 +47,12 @@ def test_build_keeps_ccby_and_maps_labels(tmp_path):
     df = pd.read_csv(out)
     assert df.iloc[0]["root_labels"] == "electronic|electronic:techno"
     assert df.iloc[0]["filepath"].endswith("10/100.low.mp3")
+    from stemulous_genre.licenses import attribution_path
+    credit = pd.read_csv(attribution_path(out))
+    assert credit.to_dict("records") == [{
+        "filepath": df.iloc[0]["filepath"], "source": "jamendo", "artist": "Artist",
+        "title": "Song A", "license": "by",
+        "license_url": "http://creativecommons.org/licenses/by/3.0/"}]
 
 
 def test_parse_attributions_reads_title_artist_and_licence_url(tmp_path):

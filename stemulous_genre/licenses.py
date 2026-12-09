@@ -6,6 +6,7 @@ all-rights-reserved, unknown/empty.
 """
 from __future__ import annotations
 import re
+from pathlib import Path
 
 import pandas as pd
 
@@ -47,3 +48,56 @@ def build_notice(df: pd.DataFrame) -> str:
         lic = r.get("license", "")
         lines.append(f"- {artist} — {title} ({lic})")
     return "\n".join(lines) + "\n"
+
+
+# Per-track attribution sidecar written next to every training manifest, so a
+# manifest that is combined later (FMA + Jamendo) can still credit each track.
+ATTRIBUTION_COLS = ["filepath", "source", "artist", "title", "license", "license_url"]
+_SOURCE_NAMES = {"fma": "Free Music Archive", "jamendo": "MTG-Jamendo"}
+
+
+def attribution_path(manifest) -> Path:
+    p = Path(manifest)
+    return p.with_name(p.stem + ".attribution.csv")
+
+
+def write_attribution_sidecar(manifest, attr: pd.DataFrame) -> Path:
+    out = attribution_path(manifest)
+    attr[ATTRIBUTION_COLS].to_csv(out, index=False)
+    return out
+
+
+def read_attribution_sidecar(manifest) -> pd.DataFrame:
+    p = attribution_path(manifest)
+    if not p.is_file():
+        raise FileNotFoundError(
+            f"{p} not found: rebuild {Path(manifest).name} with build_manifest.py / "
+            "build_jamendo_manifest.py, which write per-track attribution next to the manifest")
+    return pd.read_csv(p, dtype=str, keep_default_na=False)
+
+
+def write_training_attribution(train: pd.DataFrame, attr: pd.DataFrame,
+                               notice, license_manifest) -> None:
+    """NOTICE + license_manifest.csv for exactly the tracks in `train`.
+
+    Raises if any training track has no attribution row: a NOTICE that misses
+    a CC-BY track is a licence breach, so never write a partial one.
+    """
+    attr = attr.drop_duplicates("filepath")
+    rows = train[["filepath"]].drop_duplicates().merge(attr, on="filepath", how="left")
+    missing = rows.loc[rows["source"].isna(), "filepath"].tolist()
+    if missing:
+        raise ValueError(f"{len(missing)} training tracks have no attribution, "
+                         f"e.g. {missing[:3]}")
+    rows = rows.sort_values("filepath")
+    names = [_SOURCE_NAMES.get(s, s) for s in sorted(rows["source"].unique())]
+    lines = ["Stemulous genre model — training data attribution.",
+             f"Trained on {' and '.join(names)} tracks under CC-BY/CC0/public-domain licences.",
+             ""]
+    for r in rows.itertuples():
+        lic = r.license_url or r.license
+        lines.append(f"- {r.artist or 'Unknown artist'} — {r.title or 'Untitled'} ({lic})")
+    Path(notice).parent.mkdir(parents=True, exist_ok=True)
+    Path(notice).write_text("\n".join(lines) + "\n")
+    Path(license_manifest).parent.mkdir(parents=True, exist_ok=True)
+    rows[ATTRIBUTION_COLS].to_csv(license_manifest, index=False)
