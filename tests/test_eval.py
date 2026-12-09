@@ -76,3 +76,25 @@ def test_evaluate_calibrates_on_chunk_averaged_scores(tmp_path):
     assert m["macro_auc"] == macro_auc(y, s)  # headline metric = chunk-averaged
     assert m["skipped"] == skipped == 0
     assert json.loads(out.read_text()) == m["thresholds"]
+
+
+def test_track_scores_batches_chunks_without_changing_scores(tmp_path, monkeypatch):
+    """A long track is scored EVAL_BATCH chunks at a time (bounded memory) and
+    gets the same chunk-averaged score as one big batch."""
+    import numpy as np
+    from stemulous_genre import eval as geval
+    from stemulous_genre.model import ShortChunkCNN
+    # 5+ scoring chunks per track; 8 tracks x 4 training chunks = one full
+    # batch (32), the least fit() trains on (it refuses a smaller manifest).
+    ckpt, man = _tiny_ckpt_and_manifest(tmp_path, n_tracks=8, secs=20)
+    _, whole, _, _ = geval.track_scores(str(ckpt), str(man), device="cpu")
+    seen = []
+    forward = ShortChunkCNN.forward
+    def spy(self, x):
+        seen.append(x.shape[0])
+        return forward(self, x)
+    monkeypatch.setattr(ShortChunkCNN, "forward", spy)
+    monkeypatch.setattr(geval, "EVAL_BATCH", 2)
+    _, batched, _, _ = geval.track_scores(str(ckpt), str(man), device="cpu")
+    assert max(seen) == 2 and len(seen) > 4
+    np.testing.assert_allclose(batched, whole, rtol=0, atol=1e-5)
