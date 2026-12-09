@@ -74,6 +74,9 @@ def fit(manifest: str, epochs: int, out_ckpt: str,
     loader = DataLoader(ds, batch_size=batch_size, shuffle=True,
                         num_workers=num_workers, drop_last=True,
                         worker_init_fn=worker_init_fn)
+    if len(loader) == 0:   # drop_last: fewer chunks than one batch would "train" on nothing
+        raise ValueError(f"{manifest}: {len(ds)} training chunks, fewer than one batch "
+                         f"({batch_size}); refusing to write an untrained checkpoint")
     model = ShortChunkCNN(num_classes=len(roots)).to(device)
     crit = nn.BCEWithLogitsLoss(
         pos_weight=class_pos_weights(manifest, roots).to(device)

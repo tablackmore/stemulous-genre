@@ -64,3 +64,21 @@ def test_val_macro_auc_is_deterministic_across_calls(tmp_path):
     a = _val_macro_auc(model, str(man), roots, "cpu")
     b = _val_macro_auc(model, str(man), roots, "cpu")
     assert a == b
+
+
+def test_fit_refuses_a_manifest_smaller_than_one_batch(tmp_path):
+    """drop_last=True on a tiny manifest gives zero batches: every epoch would
+    report loss 0.0 and an untrained checkpoint would be written."""
+    import pytest, torch, torchaudio, pandas as pd
+    from stemulous_genre.train import fit
+    sr = 16000
+    rows = []
+    for i in range(2):                                 # 2 tracks x 4 chunks < 32
+        wav = (0.2 * torch.sin(2 * torch.pi * 220 * torch.arange(sr * 4) / sr)).unsqueeze(0)
+        fp = tmp_path / f"t{i}.wav"; torchaudio.save(str(fp), wav, sr)
+        rows.append({"filepath": str(fp), "root_labels": "rock"})
+    man = tmp_path / "m.csv"; pd.DataFrame(rows).to_csv(man, index=False)
+    ckpt = tmp_path / "g.pt"
+    with pytest.raises(ValueError, match="fewer than one batch"):
+        fit(str(man), epochs=1, out_ckpt=str(ckpt), device="cpu", num_workers=0)
+    assert not ckpt.exists()
