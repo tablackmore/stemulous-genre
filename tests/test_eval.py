@@ -84,7 +84,9 @@ def test_track_scores_batches_chunks_without_changing_scores(tmp_path, monkeypat
     import numpy as np
     from stemulous_genre import eval as geval
     from stemulous_genre.model import ShortChunkCNN
-    ckpt, man = _tiny_ckpt_and_manifest(tmp_path, n_tracks=4, secs=20)   # 5+ chunks each
+    # 5+ scoring chunks per track; 8 tracks x 4 training chunks = one full
+    # batch (32), the least fit() trains on (it refuses a smaller manifest).
+    ckpt, man = _tiny_ckpt_and_manifest(tmp_path, n_tracks=8, secs=20)
     _, whole, _, _ = geval.track_scores(str(ckpt), str(man), device="cpu")
     seen = []
     forward = ShortChunkCNN.forward
