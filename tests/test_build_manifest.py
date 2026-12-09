@@ -41,10 +41,15 @@ def test_license_manifest_exists_and_has_correct_columns(tmp_path):
     assert lic_manifest.exists(), "license_manifest.csv was not created"
     df = pd.read_csv(lic_manifest)
 
-    required_cols = {"track_id", "artist_name", "track_title", "license", "root"}
+    required_cols = {"track_id", "artist_name", "track_title", "license", "root", "filepath"}
     assert required_cols.issubset(df.columns), (
         f"Missing columns: {required_cols - set(df.columns)}"
     )
+    # per-track attribution sidecar next to the manifest, keyed like the manifest
+    from stemulous_genre.licenses import attribution_path
+    credit = pd.read_csv(attribution_path(out))
+    assert list(credit["filepath"]) == list(pd.read_csv(out)["filepath"])
+    assert set(credit["source"]) == {"fma"}
 
 
 def test_license_manifest_contains_only_permissive_licenses(tmp_path):
