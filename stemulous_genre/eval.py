@@ -19,6 +19,8 @@ def macro_auc(y_true: np.ndarray, y_score: np.ndarray) -> float:
     return float(np.mean(aucs)) if aucs else 0.0
 
 def calibrate_thresholds(y_true, y_score, roots) -> dict[str, float]:
+    if np.ndim(y_true) != 2 or len(y_true) == 0:
+        raise ValueError("no tracks to calibrate thresholds on")
     out = {}
     grid = np.linspace(0.05, 0.95, 19)
     for c, name in enumerate(roots):
@@ -40,7 +42,8 @@ def track_scores(ckpt: str, manifest: str, device: str | None = None):
     """Chunk-averaged sigmoid scores per track, matching infer.py exactly:
     non-overlapping CHUNK_SAMPLES windows (tail dropped), mean over chunks.
     Returns (y_true, y_score, roots, skipped) — skipped counts undecodable
-    tracks so a mass decode failure can't silently inflate metrics."""
+    tracks so a mass decode failure can't silently inflate metrics. Raises
+    ValueError if no track decodes."""
     import torch
     import pandas as pd
     from .model import ShortChunkCNN
@@ -75,6 +78,8 @@ def track_scores(ckpt: str, manifest: str, device: str | None = None):
             raw = row["root_labels"]
             labs = [] if pd.isna(raw) else str(raw).split("|")
             ys.append(multihot(labs, roots).numpy())
+    if not ys:
+        raise ValueError(f"0 of {len(df)} tracks decoded from {manifest}")
     return np.array(ys), np.array(ss), roots, skipped
 
 def _per_class(y: np.ndarray, s: np.ndarray, roots) -> dict:
