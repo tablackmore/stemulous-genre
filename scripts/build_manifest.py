@@ -31,10 +31,12 @@ def _fine_titles(raw, id2title: dict[int, str]) -> list[str]:
     if not id2title or pd.isna(raw):
         return []
     try:
-        ids = ast.literal_eval(raw) if isinstance(raw, str) else list(raw)
-    except (ValueError, SyntaxError):
+        ids = ast.literal_eval(raw) if isinstance(raw, str) else raw
+    except (ValueError, SyntaxError, TypeError):
         return []
-    return [id2title[i] for i in ids if i in id2title]
+    if not isinstance(ids, (list, tuple)):
+        return []
+    return [id2title[i] for i in ids if isinstance(i, int) and i in id2title]
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 
