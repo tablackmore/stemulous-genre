@@ -41,9 +41,13 @@ def build_notice(df: pd.DataFrame) -> str:
         "Trained on Free Music Archive tracks under CC-BY/CC0/public-domain.",
         "",
     ]
+    def text(r, col, default):
+        # Missing FMA metadata is NaN, not absent, so .get()'s default never applies.
+        v = r.get(col)
+        return v.strip() if isinstance(v, str) and v.strip() else default
     for _, r in df.iterrows():
-        artist = r.get("artist_name", "Unknown artist")
-        title = r.get("track_title", "Untitled")
-        lic = r.get("license", "")
+        artist = text(r, "artist_name", "Unknown artist")
+        title = text(r, "track_title", "Untitled")
+        lic = text(r, "license", "")
         lines.append(f"- {artist} — {title} ({lic})")
     return "\n".join(lines) + "\n"
