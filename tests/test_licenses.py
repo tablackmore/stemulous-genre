@@ -57,3 +57,13 @@ def test_notice_credits_ccby_tracks():
     })
     notice = build_notice(df)
     assert "Some Artist" in notice and "A Song" in notice and "CC BY" in notice
+
+
+def test_build_notice_never_credits_nan():
+    import numpy as np
+    df = pd.DataFrame({"artist_name": [np.nan, "  "], "track_title": [np.nan, "Song"],
+                       "license": ["CC BY 4.0", "CC0"]})
+    notice = build_notice(df)
+    assert "nan" not in notice
+    assert "- Unknown artist — Untitled (CC BY 4.0)" in notice
+    assert "- Unknown artist — Song (CC0)" in notice
