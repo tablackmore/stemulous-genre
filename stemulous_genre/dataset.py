@@ -28,8 +28,10 @@ def _decode_mono_16k(path: str) -> torch.Tensor:
     return wav
 
 def _cache_path(cache_dir: Path, src: str) -> Path:
-    # Key on the absolute source path so identical files share one cache entry.
-    key = hashlib.sha1(os.path.abspath(src).encode()).hexdigest()
+    # Key on absolute path + size + mtime so a file replaced in place misses.
+    st = os.stat(src)
+    ident = f"{os.path.abspath(src)}\0{st.st_size}\0{st.st_mtime_ns}"
+    key = hashlib.sha1(ident.encode()).hexdigest()
     return cache_dir / f"{key}.npy"
 
 def _load_mono_16k(path: str, cache_dir: Path | None = None) -> torch.Tensor:

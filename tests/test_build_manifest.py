@@ -168,3 +168,15 @@ def test_license_manifest_not_written_when_arg_is_none(tmp_path):
     # No license_manifest.csv should exist anywhere under tmp_path (other than manifest.csv)
     created = [p for p in tmp_path.rglob("license_manifest.csv")]
     assert created == [], f"Unexpected file(s) created: {created}"
+
+
+@pytest.mark.parametrize("raw", [15, "15", 1.5, "[[15]]", "{'a': 1}", "[None, [1]]"])
+def test_fine_titles_ignores_non_list_genres(raw):
+    """A malformed track.genres cell yields no subgenres instead of TypeError."""
+    from scripts.build_manifest import _fine_titles
+    assert _fine_titles(raw, {15: "Electro"}) == []
+
+
+def test_fine_titles_parses_id_list():
+    from scripts.build_manifest import _fine_titles
+    assert _fine_titles("[15, 99, 25]", {15: "Electro", 25: "Punk"}) == ["Electro", "Punk"]
