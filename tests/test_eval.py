@@ -98,3 +98,27 @@ def test_track_scores_batches_chunks_without_changing_scores(tmp_path, monkeypat
     _, batched, _, _ = geval.track_scores(str(ckpt), str(man), device="cpu")
     assert max(seen) == 2 and len(seen) > 4
     np.testing.assert_allclose(batched, whole, rtol=0, atol=1e-5)
+
+
+def test_track_scores_fails_early_when_no_track_decodes(tmp_path):
+    """All-undecodable validation set: clear error, not an IndexError later
+    in calibrate_thresholds (y_true[:, c] on an empty 1-D array)."""
+    import pandas as pd
+    import pytest
+    from stemulous_genre.eval import evaluate
+    ckpt, man = _tiny_ckpt_and_manifest(tmp_path, n_tracks=8, secs=4)
+    bad = []
+    for i in range(3):
+        p = tmp_path / f"bad{i}.mp3"; p.write_bytes(b"not audio"); bad.append(str(p))
+    bad_man = tmp_path / "bad.csv"
+    pd.DataFrame({"filepath": bad, "root_labels": ["rock"] * 3}).to_csv(bad_man, index=False)
+    out = tmp_path / "thresholds.json"
+    with pytest.raises(ValueError, match="0 of 3 tracks decoded"):
+        evaluate(str(ckpt), str(bad_man), str(out), device="cpu")
+    assert not out.exists()                   # no empty thresholds file written
+
+
+def test_calibrate_thresholds_rejects_empty_input():
+    import pytest
+    with pytest.raises(ValueError, match="no tracks"):
+        calibrate_thresholds(np.array([]), np.array([]), ["x"])

@@ -1,3 +1,4 @@
+import pytest
 import numpy as np
 from stemulous_genre.energy import energy
 
@@ -19,3 +20,12 @@ def test_busy_broadband_higher_than_steady_tone():
     tone = 0.3 * np.sin(2 * np.pi * 220 * t)              # calm, steady
     noise = 0.3 * np.random.RandomState(1).randn(16000)   # busy, broadband
     assert energy(noise) > energy(tone)
+
+
+@pytest.mark.parametrize("bad", [np.nan, np.inf, -np.inf])
+def test_non_finite_samples_are_rejected(bad):
+    """A bad decode (NaN/Inf) must not score as loud and bright."""
+    x = 0.01 * np.random.RandomState(2).randn(16000)
+    x[100] = bad
+    with pytest.raises(ValueError, match="non-finite"):
+        energy(x)
