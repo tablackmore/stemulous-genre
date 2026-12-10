@@ -29,7 +29,7 @@ then `medium` for the model you actually ship.
 ### A) Colab (recommended)
 1. Open **`notebooks/train_genre_colab.ipynb`** in Colab (github.com/tablackmore/stemulous-genre → the notebook → "Open in Colab", or upload it).
 2. **Runtime → Change runtime type → T4 GPU.**
-3. Because the repo is **private**, add a Colab secret **`GH_TOKEN`** (🔑 sidebar) = a fine-grained PAT with `Contents:read` on `tablackmore/stemulous-genre`. *(Or make the repo public and skip this — see §4.)*
+3. Because the repo is **private**, add a Colab secret **`GH_TOKEN`** (🔑 sidebar) = a fine-grained PAT with `Contents:read` on `tablackmore/stemulous-genre`. The notebook hands the token to git only for the clone (via `GIT_ASKPASS`); it is not stored in `.git/config` or printed. *(Or make the repo public and skip this — see §4.)*
 4. Set `SUBSET`/`EPOCHS` in the third cell, then **Runtime → Run all**.
 5. The last cell downloads `genre-v1.zip` (all release assets).
 
