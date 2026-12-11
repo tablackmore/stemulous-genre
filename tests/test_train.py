@@ -25,19 +25,9 @@ def test_train_one_epoch_with_mixup_runs_and_is_finite():
     loss = train_one_epoch(model, loader, optim, "cpu", mixup_alpha=0.2)
     assert loss == loss and loss >= 0.0        # not NaN, valid loss
 
-def test_fit_records_config_and_seed(tmp_path):
-    import torch, torchaudio, pandas as pd
-    from stemulous_genre.train import fit
-    sr = 16000
-    rows = []
-    for i in range(40):
-        f = 220 if i % 2 == 0 else 440
-        wav = (0.2 * torch.sin(2 * torch.pi * f * torch.arange(sr * 4) / sr)).unsqueeze(0)
-        fp = tmp_path / f"t{i}.wav"; torchaudio.save(str(fp), wav, sr)
-        rows.append({"filepath": str(fp), "root_labels": "electronic" if i % 2 == 0 else "rock"})
-    man = tmp_path / "m.csv"; pd.DataFrame(rows).to_csv(man, index=False)
-    ckpt = tmp_path / "g.pt"
-    fit(str(man), epochs=1, out_ckpt=str(ckpt), device="cpu", num_workers=0, seed=99)
+def test_fit_records_config_and_seed(trained):
+    # `trained` (conftest.py) is fit(manifest, epochs=1, ..., seed=99) on 40 tracks.
+    ckpt, _ = trained
     blob = torch.load(str(ckpt), map_location="cpu", weights_only=True)
     cfg = blob["config"]
     assert cfg["seed"] == 99 and cfg["epochs"] == 1

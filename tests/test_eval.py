@@ -1,5 +1,6 @@
 import numpy as np
 from stemulous_genre.eval import macro_auc, calibrate_thresholds
+from .conftest import sine_manifest
 
 def test_macro_auc_perfect_separation_is_one():
     y_true = np.array([[1,0],[0,1],[1,0],[0,1]])
@@ -12,49 +13,33 @@ def test_calibrate_picks_separating_threshold():
     th = calibrate_thresholds(y_true, y_score, ["x"])
     assert 0.2 < th["x"] <= 0.7
 
-def test_chunk_averaged_metrics_shape(tmp_path):
-    import torch, torchaudio, pandas as pd
-    from stemulous_genre.train import fit
+def test_chunk_averaged_metrics_shape(trained):
     from stemulous_genre.eval import chunk_averaged_metrics
-    sr = 16000
-    rows = []
-    for i in range(40):
-        f = 220 if i % 2 == 0 else 440
-        wav = (0.2 * torch.sin(2 * torch.pi * f * torch.arange(sr * 4) / sr)).unsqueeze(0)
-        fp = tmp_path / f"t{i}.wav"; torchaudio.save(str(fp), wav, sr)
-        rows.append({"filepath": str(fp), "root_labels": "electronic" if i % 2 == 0 else "rock"})
-    man = tmp_path / "m.csv"; pd.DataFrame(rows).to_csv(man, index=False)
-    ckpt = tmp_path / "g.pt"
-    fit(str(man), epochs=1, out_ckpt=str(ckpt), device="cpu", num_workers=0)
+    ckpt, man = trained                       # the 40 tracks + the model fit() trained on them
     m = chunk_averaged_metrics(str(ckpt), str(man), device="cpu")
     assert 0.0 <= m["macro_auc"] <= 1.0
     assert "electronic" in m["per_class"] and "support" in m["per_class"]["electronic"]
     assert m["skipped"] == 0                  # every track decoded
 
 
-def _tiny_ckpt_and_manifest(tmp_path, n_tracks=12, secs=8):
-    """Train a 1-epoch model on n_tracks sine tracks; returns (ckpt, manifest)."""
-    import torch, torchaudio, pandas as pd
+def _fit_default_seed(tmp_path, n_tracks, secs):
+    """fit() with its default seed for 1 epoch on n_tracks sine tracks under
+    tmp_path; returns (ckpt, manifest). For tests whose manifest no other test
+    scores, so the model they score with is trained on that manifest."""
     from stemulous_genre.train import fit
-    sr = 16000
-    rows = []
-    for i in range(n_tracks):
-        f = 220 if i % 2 == 0 else 440
-        wav = (0.2 * torch.sin(2 * torch.pi * f * torch.arange(sr * secs) / sr)).unsqueeze(0)
-        fp = tmp_path / f"t{i}.wav"; torchaudio.save(str(fp), wav, sr)
-        rows.append({"filepath": str(fp), "root_labels": "electronic" if i % 2 == 0 else "rock"})
-    man = tmp_path / "m.csv"; pd.DataFrame(rows).to_csv(man, index=False)
+    man = sine_manifest(tmp_path, n_tracks=n_tracks, secs=secs)
     ckpt = tmp_path / "g.pt"
     fit(str(man), epochs=1, out_ckpt=str(ckpt), device="cpu", num_workers=0)
     return ckpt, man
 
 
-def test_track_scores_reports_skipped_tracks(tmp_path):
+def test_track_scores_reports_skipped_tracks(tmp_path, trained_small):
     import pandas as pd
     from stemulous_genre.eval import track_scores
-    ckpt, man = _tiny_ckpt_and_manifest(tmp_path, n_tracks=8, secs=4)
+    ckpt, trained_on = trained_small          # default-seed fit() on these 8 tracks
     bad = tmp_path / "bad.mp3"; bad.write_bytes(b"not audio")
-    df = pd.read_csv(man)
+    man = tmp_path / "m.csv"                  # the shared manifest is read-only: copy, then add
+    df = pd.read_csv(trained_on)
     df.loc[len(df)] = [str(bad), "rock"]
     df.to_csv(man, index=False)
     y, s, roots, skipped = track_scores(str(ckpt), str(man), device="cpu")
@@ -68,7 +53,7 @@ def test_evaluate_calibrates_on_chunk_averaged_scores(tmp_path):
     import json
     from stemulous_genre.eval import (evaluate, track_scores, calibrate_thresholds,
                                   macro_auc)
-    ckpt, man = _tiny_ckpt_and_manifest(tmp_path)
+    ckpt, man = _fit_default_seed(tmp_path, n_tracks=12, secs=8)
     out = tmp_path / "thresholds.json"
     m = evaluate(str(ckpt), str(man), str(out), device="cpu")
     y, s, roots, skipped = track_scores(str(ckpt), str(man), device="cpu")
@@ -86,7 +71,7 @@ def test_track_scores_batches_chunks_without_changing_scores(tmp_path, monkeypat
     from stemulous_genre.model import ShortChunkCNN
     # 5+ scoring chunks per track; 8 tracks x 4 training chunks = one full
     # batch (32), the least fit() trains on (it refuses a smaller manifest).
-    ckpt, man = _tiny_ckpt_and_manifest(tmp_path, n_tracks=8, secs=20)
+    ckpt, man = _fit_default_seed(tmp_path, n_tracks=8, secs=20)
     _, whole, _, _ = geval.track_scores(str(ckpt), str(man), device="cpu")
     seen = []
     forward = ShortChunkCNN.forward
@@ -100,13 +85,16 @@ def test_track_scores_batches_chunks_without_changing_scores(tmp_path, monkeypat
     np.testing.assert_allclose(batched, whole, rtol=0, atol=1e-5)
 
 
-def test_track_scores_fails_early_when_no_track_decodes(tmp_path):
+def test_track_scores_fails_early_when_no_track_decodes(tmp_path, trained_small):
     """All-undecodable validation set: clear error, not an IndexError later
     in calibrate_thresholds (y_true[:, c] on an empty 1-D array)."""
     import pandas as pd
     import pytest
     from stemulous_genre.eval import evaluate
-    ckpt, man = _tiny_ckpt_and_manifest(tmp_path, n_tracks=8, secs=4)
+    # Any checkpoint fit() wrote will do, and this test never scored the manifest
+    # its model was trained on: every track here fails to decode, so track_scores
+    # raises before the model produces a score.
+    ckpt, _ = trained_small
     bad = []
     for i in range(3):
         p = tmp_path / f"bad{i}.mp3"; p.write_bytes(b"not audio"); bad.append(str(p))
