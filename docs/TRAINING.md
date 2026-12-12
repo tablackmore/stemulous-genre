@@ -35,7 +35,7 @@ then `medium` for the model you actually ship.
 
 ### B) Local Mac (no setup, slower)
 ```bash
-cd ~/aurum/aurum-genre
+cd stemulous-genre        # your checkout
 source .venv/bin/activate
 scripts/train_genre_v1.sh small --epochs 30      # validate
 scripts/train_genre_v1.sh medium --epochs 60     # real genre-v1
